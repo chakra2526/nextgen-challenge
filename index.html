@@ -176,6 +176,26 @@ textarea{width:100%;min-height:70px;resize:vertical;border-radius:12px;border:1p
 .teampick{display:grid;gap:10px;margin-top:18px;width:100%;max-width:380px}
 .teampick button{padding:16px;border-radius:16px;font-size:17px;font-weight:600;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 30%,transparent),var(--card));border:1.5px solid color-mix(in srgb,var(--c) 60%,transparent);text-align:left}
 .empty{color:var(--mute);font-size:13px;text-align:center;padding:20px}
+.pvbox{display:flex;align-items:center;gap:10px;background:#0c0c16;border:1.5px solid var(--line);border-radius:16px;padding:4px 18px}
+.pvbox:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,201,74,.15)}
+.pvbox input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-family:'Anton',sans-serif;font-size:40px;padding:6px 0}
+.pvbox input::placeholder{color:#3a3a5a}
+.pvbox span{font-family:'Anton';font-size:22px;color:var(--mute)}
+.pvcalc{display:flex;align-items:baseline;justify-content:flex-end;gap:8px;margin-top:8px;color:var(--mute);font-size:13px}
+.pvcalc .num{font-size:30px}
+.bonus{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bopt{display:flex;align-items:center;gap:10px;text-align:left;padding:12px;border-radius:14px;background:#0c0c16;border:1.5px solid var(--line)}
+.bopt i{width:20px;height:20px;border-radius:50%;border:2px solid #4a4a6a;flex:none}
+.bopt.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(255,201,74,.18),rgba(255,61,110,.08))}
+.bopt.on i{border-color:var(--gold);background:radial-gradient(circle,var(--gold) 45%,transparent 50%)}
+.bopt .bn2{font-size:14px;font-weight:500;line-height:1.2}
+.bopt .bp{font-family:'Anton';font-size:18px;color:var(--gold)}
+.sum2{margin:18px 0 12px;padding:14px;border-radius:14px;background:rgba(255,201,74,.08);border:1px solid rgba(255,201,74,.25)}
+.sum2 .r{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:#d8d8f0;padding:3px 0}
+.sum2 .r b{font-family:'Anton';font-weight:400;font-size:20px}
+.sum2 .tot{border-top:1px dashed rgba(255,201,74,.35);margin-top:8px;padding-top:10px}
+.sum2 .tot span{font-weight:600;color:var(--text)}
+.sum2 .tot b{font-size:36px}
 
 /* TV / board mode */
 .tv{padding:28px 36px;max-width:1600px;margin:0 auto}
@@ -210,7 +230,7 @@ const BOARD_MODE = new URLSearchParams(location.search).has('board');
 const CAT_ICON = {'ยอด':'💰','คน':'🤝','งานพื้นฐาน':'🧱','พัฒนาตัวเอง':'📚'};
 
 const S = {tab:'team', cat:null, act:null, qty:1, note:'', photos:[], teamFilter:'all',
-           busy:false, config:null, board:null, me:null, idToken:null, prev:{}};
+           busy:false, config:null, board:null, me:null, idToken:null, prev:{}, pv:'', bonus:''};
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -413,12 +433,14 @@ function submitView(){
   const cats = [...new Set(acts.map(a=>a.cat))];
   if (!S.cat || !cats.includes(S.cat)) S.cat = cats[0];
   const list = acts.filter(a=>a.cat===S.cat);
+  const rule = pvRule();
+  const chips = `<div class="chips">${cats.map(c=>`<button class="chip ${S.cat===c?'on':''}" data-a="cat" data-v="${esc(c)}">${catIcon(c)} ${esc(c)}</button>`).join('')}</div>`;
+  if (rule && S.cat === rule.act.cat) return `<div class="sec">⚡ บันทึกผลงาน</div>${chips}${salesView(rule)}`;
   const sel = acts.find(a=>a.name===S.act);
   const total = sel ? sel.points * S.qty : 0;
   const ph = S.photos.map((d,i)=>`<div class="ph"><img src="${d}" alt=""><button class="x" data-a="rmph" data-v="${i}">✕</button></div>`).join('')
     + (S.photos.length < CONFIG.MAX_PHOTOS ? `<button class="ph" data-a="addph"><span><span class="plusic">📷</span>เพิ่มรูป</span></button>` : '');
-  return `<div class="sec">⚡ บันทึกผลงาน</div>
-    <div class="chips">${cats.map(c=>`<button class="chip ${S.cat===c?'on':''}" data-a="cat" data-v="${esc(c)}">${catIcon(c)} ${esc(c)}</button>`).join('')}</div>
+  return `<div class="sec">⚡ บันทึกผลงาน</div>${chips}
     <div class="acts">${list.map(a=>`<button class="act ${S.act===a.name?'on':''}" data-a="act" data-v="${esc(a.name)}">
       <div class="an">${esc(a.name)}</div><div class="ap gradtxt">${fmt(a.points)}<small>แต้ม</small></div>${a.note?`<div class="ah">${esc(a.note)}</div>`:''}</button>`).join('')}</div>
     ${sel ? `<div class="panel">
@@ -433,6 +455,48 @@ function submitView(){
       <div class="sum"><span>จะได้รับ</span><span class="num gradtxt">+${fmt(total)}</span></div>
       <button class="btn" data-a="submit" ${S.busy?'disabled':''}>${S.busy?'กำลังบันทึก...':'🚀 ส่งผลงาน'}</button>
     </div>` : `<div class="empty">👆 เลือกกิจกรรมที่ทำแล้ว</div>`}`;
+}
+
+function photoBlock(){
+  const ph = S.photos.map((d,i)=>`<div class="ph"><img src="${d}" alt=""><button class="x" data-a="rmph" data-v="${i}">✕</button></div>`).join('')
+    + (S.photos.length < CONFIG.MAX_PHOTOS ? `<button class="ph" data-a="addph"><span><span class="plusic">📷</span>เพิ่มรูป</span></button>` : '');
+  return `<div class="lbl">รูปหลักฐาน ${CONFIG.REQUIRE_PHOTO?'<span style="color:var(--pink)">*</span>':''} (สูงสุด ${CONFIG.MAX_PHOTOS} รูป)</div>
+      <div class="photos">${ph}</div>
+      <input type="file" id="file" accept="image/*" multiple hidden>`;
+}
+function pvRule(){
+  const a = S.config.activities.find(x=>/^\d+\s*PV$/i.test(x.name));
+  if (!a) return null;
+  const base = parseInt(a.name,10);
+  return {act:a, base, rate: base>0 ? a.points/base : 0};
+}
+function salesCalc(rule){
+  const pv = Math.max(0, Math.floor(Number(S.pv)||0));
+  const pvPts = Math.round(pv * rule.rate);
+  const b = S.config.activities.find(a=>a.cat===rule.act.cat && a.name===S.bonus && a!==rule.act);
+  const bonus = b ? b.points : 0;
+  return {pv, pvPts, b, bonus, total: pvPts + bonus};
+}
+function salesView(rule){
+  const c = salesCalc(rule);
+  const bonuses = S.config.activities.filter(a=>a.cat===rule.act.cat && a!==rule.act);
+  const opt = (name,label,pts) => `<button class="bopt ${S.bonus===name?'on':''}" data-a="bonus" data-v="${esc(name)}"><i></i><div><div class="bn2">${esc(label)}</div>${pts?`<div class="bp">+${fmt(pts)}</div>`:''}</div></button>`;
+  return `<div class="panel">
+      <div class="lbl">💰 ยอด PV ส่วนตัว <small style="color:#7a7a98">(${fmt(rule.base)} PV = ${fmt(rule.act.points)} แต้ม · ไม่รวมดาวไลน์ที่เข้า Challenge)</small></div>
+      <div class="pvbox"><input id="pv" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="${esc(S.pv)}"><span>PV</span></div>
+      <div class="pvcalc">ได้ <b class="num gradtxt" id="pvpts">${fmt(c.pvPts)}</b> แต้ม</div>
+      <div class="lbl" style="margin-top:18px">⭐ คะแนนเสริม <small style="color:#7a7a98">(เลือกได้ 1 อย่าง)</small></div>
+      <div class="bonus">${bonuses.map(a=>opt(a.name,a.name,a.points)).join('')}${opt('','ไม่มี',0)}</div>
+      ${photoBlock()}
+      <div class="lbl">รายละเอียดเพิ่มเติม (ไม่บังคับ)</div>
+      <textarea id="note" placeholder="เช่น เลขที่บิล / ชื่อลูกค้า">${esc(S.note)}</textarea>
+      <div class="sum2">
+        <div class="r"><span>แต้มจาก PV <small id="s-pvl">(${fmt(c.pv)} PV)</small></span><b id="s-pv">${fmt(c.pvPts)}</b></div>
+        <div class="r"><span>คะแนนเสริม <small>${c.b?'('+esc(c.b.name)+')':''}</small></span><b>${fmt(c.bonus)}</b></div>
+        <div class="r tot"><span>รวมทั้งหมด</span><b class="gradtxt" id="s-tot">+${fmt(c.total)}</b></div>
+      </div>
+      <button class="btn" data-a="submit" ${S.busy?'disabled':''}>${S.busy?'กำลังบันทึก...':'🚀 ส่งผลงาน'}</button>
+    </div>`;
 }
 
 function meView(){
@@ -488,12 +552,21 @@ document.addEventListener('click', async e=>{
   else if (a==='addph') { $('#file').click(); }
   else if (a==='rmph') { S.photos.splice(Number(v),1); render(); }
   else if (a==='tf') { S.teamFilter = v; render(); }
+  else if (a==='bonus') { S.bonus = v; render(); }
   else if (a==='submit') { doSubmit(); }
   else if (a==='reg') { doRegister(v); }
   else if (a==='img') { const o = document.createElement('div'); o.className='ov'; o.dataset.a='close'; o.innerHTML=`<img class="full" src="${esc(v)}" alt="">`; document.body.appendChild(o); }
   else if (a==='close') { document.querySelectorAll('.ov').forEach(x=>x.remove()); }
 });
-document.addEventListener('input', e=>{ if (e.target.id==='note') S.note = e.target.value; });
+document.addEventListener('input', e=>{
+  if (e.target.id==='note') S.note = e.target.value;
+  if (e.target.id==='pv') {
+    S.pv = e.target.value;
+    const c = salesCalc(pvRule());
+    $('#pvpts').textContent = fmt(c.pvPts); $('#s-pv').textContent = fmt(c.pvPts);
+    $('#s-pvl').textContent = `(${fmt(c.pv)} PV)`; $('#s-tot').textContent = '+' + fmt(c.total);
+  }
+});
 document.addEventListener('change', async e=>{
   if (e.target.id !== 'file') return;
   const files = [...e.target.files].slice(0, CONFIG.MAX_PHOTOS - S.photos.length);
@@ -508,6 +581,8 @@ async function doRegister(team){
   S.me = r; S.board = await apiGet('board'); render();
 }
 async function doSubmit(){
+  const rule = pvRule();
+  if (rule && S.cat === rule.act.cat) return doSubmitSales(rule);
   const act = S.config.activities.find(a=>a.name===S.act);
   if (!act) return toast('เลือกกิจกรรมก่อนนะ');
   if (CONFIG.REQUIRE_PHOTO && !S.photos.length) return toast('📷 แนบรูปหลักฐานอย่างน้อย 1 รูป');
@@ -518,6 +593,23 @@ async function doSubmit(){
     if (!r.ok) throw new Error(r.error);
     S.busy = false; S.act = null; S.qty = 1; S.note = ''; S.photos = [];
     boom(r.total, act.name, r.status);
+    const [b, me] = await Promise.all([apiGet('board'), apiPost('me')]);
+    S.board = b; if (me.ok) S.me = me; render();
+  } catch (err) {
+    S.busy = false; render(); toast('บันทึกไม่สำเร็จ: ' + err.message);
+  }
+}
+async function doSubmitSales(rule){
+  const c = salesCalc(rule);
+  if (c.total <= 0) return toast('กรอก PV หรือเลือกคะแนนเสริมก่อนนะ');
+  if (CONFIG.REQUIRE_PHOTO && !S.photos.length) return toast('📷 แนบรูปหลักฐานอย่างน้อย 1 รูป');
+  S.busy = true; render();
+  try {
+    const r = await apiPost('submit', {mode:'sales', pv:c.pv, bonus:S.bonus, note:S.note,
+      images:S.photos.map(d=>({type:'image/jpeg', data:d.split(',')[1]}))});
+    if (!r.ok) throw new Error(r.error);
+    S.busy = false; S.pv = ''; S.bonus = ''; S.note = ''; S.photos = [];
+    boom(r.total, r.name || 'ยอด', r.status);
     const [b, me] = await Promise.all([apiGet('board'), apiPost('me')]);
     S.board = b; if (me.ok) S.me = me; render();
   } catch (err) {
@@ -578,6 +670,13 @@ const Demo = (()=>{
     post: async (action, d) => {
       await new Promise(r=>setTimeout(r,400));
       if (action==='register') { me = {...prof, team:d.team}; return meRes(); }
+      if (action==='submit' && d.mode==='sales') {
+        const ra = A[0], base = parseInt(ra.name,10), pvPts = Math.round(d.pv*ra.points/base);
+        const b = A.find(x=>x.name===d.bonus && x.cat===ra.cat && x!==ra); const tot = pvPts + (b?b.points:0);
+        const nm = [d.pv>0?d.pv.toLocaleString('en-US')+' PV':'', b?b.name:''].filter(String).join(' + ');
+        subs.push({uid:'me',cat:ra.cat,activity:nm,points:tot,qty:1,total:tot,note:d.note,
+          imgs:d.images.map(i=>'data:image/jpeg;base64,'+i.data),status:'อนุมัติ',time:new Date().toISOString()});
+        return {ok:true,total:tot,status:'อนุมัติ',name:nm}; }
       if (action==='submit') { const a = A.find(x=>x.name===d.activity);
         subs.push({uid:'me',cat:a.cat,activity:a.name,points:a.points,qty:d.qty,total:a.points*d.qty,note:d.note,
           imgs:d.images.map(i=>'data:image/jpeg;base64,'+i.data),status:'อนุมัติ',time:new Date().toISOString()});
